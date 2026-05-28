@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+from app.designer.pipeline import load_fixture_puzzle
+from app.runtime.referee import Referee
+from app.schemas.puzzle import Action, AgentView, Location, Object, PuzzleMetadata, PuzzleSpec, WinCondition
+from pydantic import ValidationError
+
+
+def test_canonical_solution_path_solves_fixture() -> None:
+    puzzle = load_fixture_puzzle()
+    referee = Referee(puzzle)
+
+    for action in puzzle.solution_path:
+        result = referee.apply(action)
+        assert result.success, result.message
+
+    assert referee.world.solved is True
+    assert referee.world.objects["exit_door"].properties["locked"] is False
+
+
+def test_referee_rejects_disallowed_verb() -> None:
+    puzzle = load_fixture_puzzle()
+    referee = Referee(puzzle)
+    action = puzzle.solution_path[-1].model_copy(update={"actor": "p1"})
+
+    result = referee.apply(action)
+
+    assert result.success is False
+    assert "not allowed" in result.message
+
+
+def test_combine_reveals_created_product() -> None:
+    puzzle = PuzzleSpec(
+        objects=[
+            Object(id="half_a", name="Half A", properties={"portable": True, "creates": "full_key"}, location_id="room", description="A"),
+            Object(id="half_b", name="Half B", properties={"portable": True}, location_id="room", description="B"),
+            Object(id="full_key", name="Full Key", properties={"hidden": True, "portable": True}, location_id="room", description="Full"),
+            Object(id="door", name="Door", properties={"locked": True, "requires_object": "full_key"}, location_id="room", description="Door"),
+            Object(id="red_herring", name="Paper", properties={}, location_id="room", description="Paper"),
+        ],
+        locations=[
+            Location(id="room", name="Room", description="Room", connections=["hall"]),
+            Location(id="hall", name="Hall", description="Hall", connections=["room"]),
+        ],
+        win_condition=WinCondition(type="object_property", spec={"object_id": "door", "property": "locked", "equals": False}),
+        agents=[
+            AgentView(
+                agent_id="p1",
+                visible_object_ids=["half_a", "half_b", "door"],
+                visible_object_properties={"half_a": ["portable", "creates"], "half_b": ["portable"], "door": ["locked", "requires_object"]},
+                visible_location_ids=["room", "hall"],
+                allowed_action_types=["combine", "say", "use"],
+            ),
+            AgentView(agent_id="p2", visible_location_ids=["room", "hall"], allowed_action_types=["say", "wait"]),
+            AgentView(agent_id="p3", visible_location_ids=["room", "hall"], allowed_action_types=["say", "wait"]),
+        ],
+        solution_path=[
+            Action(actor="p1", verb="combine", targets=["half_a", "half_b"], args={"creates": "full_key"}),
+            Action(actor="p1", verb="use", targets=["full_key", "door"]),
+        ],
+        metadata=PuzzleMetadata(title="Combine Test", summary="Combine test"),
+    )
+    referee = Referee(puzzle)
+
+    combine = referee.apply(puzzle.solution_path[0])
+    use = referee.apply(puzzle.solution_path[1])
+
+    assert combine.success is True
+    assert "full_key" in referee.world.revealed_properties["p1"]
+    assert referee.world.objects["full_key"].properties["hidden"] is False
+    assert use.success is True
+    assert referee.world.solved is True
+
+
+def test_use_accepts_tool_opens_property() -> None:
+    puzzle = load_fixture_puzzle()
+    key = next(obj for obj in puzzle.objects if obj.id == "brass_key").model_copy(
+        update={"properties": {"portable": True, "opens": "exit_door"}}
+    )
+    door = next(obj for obj in puzzle.objects if obj.id == "exit_door").model_copy(
+        update={"properties": {"locked": True}}
+    )
+    puzzle = puzzle.model_copy(
+        update={
+            "objects": [key if obj.id == "brass_key" else door if obj.id == "exit_door" else obj for obj in puzzle.objects],
+            "solution_path": [Action(actor="p3", verb="use", targets=["brass_key", "exit_door"])],
+        }
+    )
+    referee = Referee(puzzle)
+    referee.world.agent_locations["p3"] = "library"
+    referee.world.objects["brass_key"].location_id = "library"
+    referee.world.revealed_properties["p3"].add("brass_key")
+
+    result = referee.apply(puzzle.solution_path[0])
+
+    assert result.success is True
+    assert referee.world.objects["exit_door"].properties["locked"] is False
+    assert referee.world.solved is True
+
+
+def test_move_single_object_picks_it_up_and_reveals_properties() -> None:
+    puzzle = load_fixture_puzzle()
+    action = Action(actor="p1", verb="move", targets=["brass_key"])
+    referee = Referee(puzzle)
+
+    result = referee.apply(action)
+
+    assert result.success is True
+    assert "brass_key" in referee.world.revealed_properties["p1"]
+    assert "brass_key.opens" in referee.world.revealed_properties["p1"]
+
+
+def test_action_rejects_unsupported_verb() -> None:
+    try:
+        Action(actor="p1", verb="pick_up", targets=["brass_key"])  # type: ignore[arg-type]
+    except ValidationError as exc:
+        assert "Input should be" in str(exc)
+    else:
+        raise AssertionError("unsupported verb should fail schema validation")
+
+
+def test_use_unlocks_locked_target_without_strict_requirement() -> None:
+    puzzle = load_fixture_puzzle()
+    keycard = next(obj for obj in puzzle.objects if obj.id == "brass_key").model_copy(update={"id": "keycard", "name": "Keycard"})
+    door = next(obj for obj in puzzle.objects if obj.id == "exit_door").model_copy(update={"properties": {"locked": True}})
+    puzzle = puzzle.model_copy(
+        update={
+            "objects": [keycard if obj.id == "brass_key" else door if obj.id == "exit_door" else obj for obj in puzzle.objects],
+            "win_condition": WinCondition(type="object_property", spec={"object_id": "exit_door", "property": "locked", "equals": False}),
+            "solution_path": [Action(actor="p3", verb="use", targets=["keycard", "exit_door"])],
+        }
+    )
+    referee = Referee(puzzle)
+    referee.world.agent_locations["p3"] = "library"
+    referee.world.objects["keycard"].location_id = "library"
+    referee.world.revealed_properties["p3"].add("keycard")
+
+    result = referee.apply(puzzle.solution_path[0])
+
+    assert result.success is True
+    assert referee.world.objects["exit_door"].properties["locked"] is False
+    assert referee.world.solved is True

@@ -1,0 +1,161 @@
+{
+  "objects": [
+    {
+      "id": "brass_key",
+      "name": "Brass Key",
+      "properties": {
+        "portable": true,
+        "opens": "old_chest",
+        "teeth": "star"
+      },
+      "location_id": "foyer",
+      "description": "A small brass key with star-shaped teeth."
+    },
+    {
+      "id": "old_chest",
+      "name": "Old Chest",
+      "properties": {
+        "locked": true,
+        "code": "729",
+        "requires_key": "brass_key",
+        "contains": "exit_pass"
+      },
+      "location_id": "library",
+      "description": "A heavy chest with a keyhole and a three-digit dial."
+    },
+    {
+      "id": "portrait",
+      "name": "Crooked Portrait",
+      "properties": {
+        "hidden_code": "729",
+        "caption": "Seven bells, two candles, nine shadows."
+      },
+      "location_id": "foyer",
+      "description": "A crooked portrait with a tiny inscription under the frame."
+    },
+    {
+      "id": "exit_pass",
+      "name": "Exit Pass",
+      "properties": {
+        "portable": true,
+        "hidden": true
+      },
+      "location_id": "library",
+      "description": "A stamped paper pass hidden inside the chest."
+    },
+    {
+      "id": "exit_door",
+      "name": "Exit Door",
+      "properties": {
+        "locked": true,
+        "requires_object": "exit_pass"
+      },
+      "location_id": "library",
+      "description": "The only door out. A slot beside it is labeled PASS REQUIRED."
+    }
+  ],
+  "locations": [
+    {
+      "id": "foyer",
+      "name": "Foyer",
+      "description": "A narrow entry room with a portrait and a dusty table.",
+      "connections": ["library"],
+      "position": { "x": 0, "y": 0 }
+    },
+    {
+      "id": "library",
+      "name": "Library",
+      "description": "A book-lined room containing a chest and the exit door.",
+      "connections": ["foyer"],
+      "position": { "x": 1, "y": 0 }
+    }
+  ],
+  "win_condition": {
+    "type": "object_property",
+    "spec": {
+      "object_id": "exit_door",
+      "property": "locked",
+      "equals": false
+    }
+  },
+  "agents": [
+    {
+      "agent_id": "p1",
+      "visible_object_ids": ["brass_key", "exit_door"],
+      "visible_object_properties": {
+        "brass_key": ["portable", "opens", "teeth"],
+        "exit_door": ["locked", "requires_object"]
+      },
+      "visible_location_ids": ["foyer", "library"],
+      "known_facts": ["You can handle keys and pass items to teammates, but you do not know the chest code."],
+      "allowed_action_types": ["examine", "move", "give", "say"]
+    },
+    {
+      "agent_id": "p2",
+      "visible_object_ids": ["portrait", "old_chest"],
+      "visible_object_properties": {
+        "portrait": ["hidden_code", "caption"],
+        "old_chest": ["locked", "code"]
+      },
+      "visible_location_ids": ["foyer", "library"],
+      "known_facts": ["The portrait inscription looks like it encodes the chest combination."],
+      "allowed_action_types": ["examine", "move", "say"]
+    },
+    {
+      "agent_id": "p3",
+      "visible_object_ids": ["old_chest", "exit_door"],
+      "visible_object_properties": {
+        "old_chest": ["locked", "requires_key", "contains"],
+        "exit_door": ["locked", "requires_object"]
+      },
+      "visible_location_ids": ["foyer", "library"],
+      "known_facts": ["You are good at opening mechanisms once teammates provide the missing materials and codes."],
+      "allowed_action_types": ["examine", "move", "unlock", "use", "say", "wait"]
+    }
+  ],
+  "solution_path": [
+    {
+      "actor": "p2",
+      "verb": "examine",
+      "targets": ["portrait"],
+      "args": {}
+    },
+    {
+      "actor": "p2",
+      "verb": "say",
+      "targets": [],
+      "args": { "text": "The portrait reveals the chest code: 729." }
+    },
+    {
+      "actor": "p1",
+      "verb": "give",
+      "targets": ["brass_key"],
+      "args": { "recipient": "p3" }
+    },
+    {
+      "actor": "p3",
+      "verb": "move",
+      "targets": ["library"],
+      "args": {}
+    },
+    {
+      "actor": "p3",
+      "verb": "unlock",
+      "targets": ["old_chest", "brass_key"],
+      "args": { "code": "729" }
+    },
+    {
+      "actor": "p3",
+      "verb": "use",
+      "targets": ["exit_pass", "exit_door"],
+      "args": {}
+    }
+  ],
+  "metadata": {
+    "title": "The Library Pass",
+    "summary": "One player has the key, one has the code, and one can open the chest and exit.",
+    "difficulty": "small",
+    "theme": "classic escape room",
+    "designer_notes": ["Hand-authored fixture for runtime tests."]
+  }
+}
