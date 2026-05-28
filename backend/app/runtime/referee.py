@@ -87,11 +87,22 @@ class Referee:
     def _object_visible(self, actor: str, object_id: str) -> bool:
         view = self.agent_views[actor]
         revealed = self.world.revealed_properties.get(actor, set())
-        return (
+        if (
             object_id in view.visible_object_ids
             or object_id in revealed
             or any(item.startswith(f"{object_id}.") for item in revealed)
-        )
+        ):
+            return True
+        obj = self.world.objects.get(object_id)
+        if obj is None:
+            return False
+        holder = obj.properties.get("held_by")
+        if isinstance(holder, str) and holder != actor:
+            actor_loc = self.world.agent_locations.get(actor)
+            holder_loc = self.world.agent_locations.get(holder)
+            if actor_loc is not None and actor_loc == holder_loc:
+                return True
+        return False
 
     def _location_visible(self, actor: str, location_id: str) -> bool:
         return location_id in self.agent_views[actor].visible_location_ids
@@ -102,6 +113,10 @@ class Referee:
         object_id = action.targets[0]
         if object_id not in self.world.objects:
             raise RefereeError("examine target must be an object")
+        obj = self.world.objects[object_id]
+        actor_location = self.world.agent_locations.get(action.actor)
+        if actor_location is None or obj.location_id != actor_location:
+            raise RefereeError(f"{object_id} is not in the actor's current location")
 
         visible_keys = self.agent_views[action.actor].visible_object_properties.get(object_id, [])
         revealed = {f"{object_id}.{key}" for key in visible_keys}
@@ -163,6 +178,8 @@ class Referee:
     def _pick_up_object(self, action: Action) -> ActionResult:
         object_id = action.targets[0]
         obj = self.world.objects[object_id]
+        if obj.properties.get("hidden") is True:
+            raise RefereeError(f"{object_id} has not been recovered yet")
         if not self._can_access_object(action.actor, obj):
             raise RefereeError("The object is not in the actor's current location")
         if obj.properties.get("portable") is False:
@@ -185,6 +202,8 @@ class Referee:
         if destination not in self.location_ids:
             raise RefereeError("object move destination must be a location")
         obj = self.world.objects[object_id]
+        if obj.properties.get("hidden") is True:
+            raise RefereeError(f"{object_id} has not been recovered yet")
         if not self._can_access_object(action.actor, obj):
             raise RefereeError("The object is not in the actor's current location")
         if obj.properties.get("portable") is False:
@@ -293,6 +312,8 @@ class Referee:
             product = self.world.objects[product_id]
             product.properties["hidden"] = False
             product.location_id = self.world.agent_locations[action.actor]
+            if product.properties.get("portable") is not False:
+                product.properties["held_by"] = action.actor
             markers = {product_id}
             markers.update(f"{product_id}.{key}" for key in product.properties)
             self.world.revealed_properties.setdefault(action.actor, set()).update(markers)
@@ -352,6 +373,8 @@ class Referee:
             raise RefereeError("give requires a valid recipient")
         object_id = action.targets[0]
         obj = self.world.objects[object_id]
+        if obj.properties.get("hidden") is True:
+            raise RefereeError(f"{object_id} has not been recovered yet")
         actor_location = self.world.agent_locations[action.actor]
         recipient_location = self.world.agent_locations[recipient]
         if actor_location != recipient_location:
