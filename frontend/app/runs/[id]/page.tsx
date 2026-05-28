@@ -5,23 +5,27 @@ import { useParams } from "next/navigation";
 import { Clipboard, ClipboardCheck, FileText, Home } from "lucide-react";
 import { useState } from "react";
 import { AnalystReport } from "@/components/AnalystReport";
-import { ChatPanel } from "@/components/ChatPanel";
 import { DesignerProgress } from "@/components/DesignerProgress";
-import { LiveTrace } from "@/components/LiveTrace";
-import { PuzzleView } from "@/components/PuzzleView";
-import { fetchRun, useSSE } from "@/lib/sse";
+import { ChatTicker } from "@/components/visual/ChatTicker";
+import { TraceDrawer } from "@/components/visual/TraceDrawer";
+import { VisualStage } from "@/components/visual/VisualStage";
+import { fetchRun } from "@/lib/sse";
 import { formatRunForCopy } from "@/lib/exportRun";
-import type { Event as RunEvent, WorldState } from "@/lib/types";
+import { useLiveVisualState } from "@/lib/visual/useLiveVisualState";
+import type { Event as RunEvent, PuzzleSpec, WorldState } from "@/lib/types";
 
 export default function RunPage() {
   const params = useParams<{ id: string }>();
   const runId = params.id;
-  const { events, status } = useSSE(runId);
+  const { state: visualState, status, cue, cueSeq, events } = useLiveVisualState(runId);
   const [showReport, setShowReport] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "error">("idle");
   const reportReady = events.some((event) => event.type === "analyst_report");
   const world = latestWorld(events);
+  const puzzle = latestPuzzle(events);
+  const designingHint = latestDesignerHint(events);
   const terminal = [...events].reverse().find((event) => event.type === "puzzle_solved" || event.type === "puzzle_failed");
+  const liveDotClass = liveDotClassFor(status);
 
   async function handleCopy() {
     setCopyState("copying");
@@ -82,11 +86,30 @@ export default function RunPage() {
 
       <div className="grid gap-4">
         <DesignerProgress events={events} />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
-          <PuzzleView events={events} />
-          <ChatPanel events={events} />
-        </div>
-        <LiveTrace events={events} />
+        <section className="panel overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-4 py-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold">Visual</h2>
+              <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                <span className={`inline-block h-2 w-2 rounded-full ${liveDotClass}`} aria-hidden />
+                {status}
+              </span>
+            </div>
+            <span className="text-xs text-slate-500">turn {visualState.turn} · {cueSeq} events</span>
+          </div>
+          <div style={{ aspectRatio: "16 / 9" }}>
+            <VisualStage
+              state={visualState}
+              rawWorld={world}
+              rawPuzzle={puzzle}
+              cue={cue}
+              cueSeq={cueSeq}
+              designingHint={designingHint}
+            />
+          </div>
+        </section>
+        <ChatTicker chat={visualState.chat} />
+        <TraceDrawer events={events} />
         {showReport ? <AnalystReport events={events} /> : null}
       </div>
 
@@ -115,4 +138,25 @@ function latestWorld(events: RunEvent[]): WorldState | null {
     .reverse()
     .find((item) => ["world_update", "runtime_started", "puzzle_solved", "puzzle_failed"].includes(item.type));
   return (event?.payload.world as unknown as WorldState) ?? null;
+}
+
+function latestPuzzle(events: RunEvent[]): PuzzleSpec | null {
+  const event = [...events].reverse().find((item) => item.type === "puzzle_generated");
+  return (event?.payload.puzzle as unknown as PuzzleSpec) ?? null;
+}
+
+function latestDesignerHint(events: RunEvent[]): string | null {
+  const event = [...events].reverse().find((item) => item.type === "designer_phase");
+  if (!event) return null;
+  const phase = typeof event.payload.phase === "string" ? event.payload.phase : null;
+  const status = typeof event.payload.status === "string" ? event.payload.status : null;
+  if (!phase) return null;
+  return status ? `${phase} · ${status}` : phase;
+}
+
+function liveDotClassFor(status: string): string {
+  if (status === "open") return "bg-emerald-500 animate-pulse";
+  if (status === "connecting") return "bg-amber-400 animate-pulse";
+  if (status === "error") return "bg-rose-500";
+  return "bg-slate-300";
 }

@@ -54,18 +54,30 @@ export default function RunsPage() {
 
       <section className="grid gap-3">
         {runs.map((run) => (
-          <Link key={run.run_id} href={`/runs/${run.run_id}`} className="panel block p-4 hover:border-signal">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">{run.title ?? run.run_id}</h2>
-                <p className="mt-1 text-sm text-slate-600">{run.summary ?? run.run_id}</p>
-              </div>
+          <div
+            key={run.run_id}
+            className="panel flex flex-wrap items-center justify-between gap-3 p-4"
+          >
+            <Link
+              href={`/runs/${run.run_id}`}
+              className="min-w-0 flex-1 hover:text-signal"
+            >
+              <h2 className="font-semibold">{run.title ?? run.run_id}</h2>
+              <p className="mt-1 text-sm text-slate-600">{run.summary ?? run.run_id}</p>
+            </Link>
+            <div className="flex items-center gap-3">
               <div className="text-right text-sm">
                 <div className="font-medium">{run.outcome}</div>
                 <div className="text-slate-500">turn {run.turn}</div>
               </div>
+              <Link
+                href={`/runs/${run.run_id}/replay`}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-medium hover:border-signal"
+              >
+                Replay
+              </Link>
             </div>
-          </Link>
+          </div>
         ))}
       </section>
     </main>
