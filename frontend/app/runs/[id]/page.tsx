@@ -123,7 +123,7 @@ export default function RunPage() {
           <div
             style={
               viewMode === "god"
-                ? { minHeight: "calc(100vh - 220px)" }
+                ? { height: "calc(100vh - 220px)" }
                 : { aspectRatio: "16 / 9" }
             }
           >

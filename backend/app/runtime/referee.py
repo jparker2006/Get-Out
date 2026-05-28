@@ -230,15 +230,14 @@ class Referee:
         if not self._can_access_object(action.actor, target):
             raise RefereeError(f"{target_id} is not in the actor's current location")
 
-        tool_opens_target = tool.properties.get("opens") == target_id
-        target_accepts_tool = (
-            target.properties.get("requires_object") == tool_id
-            or target.properties.get("requires_key") == tool_id
-            or tool_opens_target
-        )
-        target_has_strict_requirement = any(
-            key in target.properties for key in ("requires_object", "requires_key", "code")
-        )
+        required_object = target.properties.get("requires_object")
+        required_key = target.properties.get("requires_key")
+        has_object_requirement = required_object is not None or required_key is not None
+        if has_object_requirement:
+            target_accepts_tool = required_object == tool_id or required_key == tool_id
+        else:
+            target_accepts_tool = tool.properties.get("opens") == target_id
+        target_has_strict_requirement = has_object_requirement or "code" in target.properties
         if target_accepts_tool:
             expected_code = target.properties.get("code")
             if expected_code is not None and not _codes_match(action.args.get("code"), expected_code):
@@ -337,6 +336,12 @@ class Referee:
         if not locked_targets:
             raise RefereeError("No locked object target was provided")
         target = locked_targets[0]
+        required_object = target.properties.get("requires_object")
+        if isinstance(required_object, str):
+            raise RefereeError(
+                f"{target.id} cannot be unlocked — it has requires_object='{required_object}' "
+                f"and must be opened with `use [{required_object}, {target.id}]`"
+            )
         required_key = target.properties.get("requires_key")
         if isinstance(required_key, str) and required_key not in action.targets:
             raise RefereeError(f"{target.id} requires {required_key}")

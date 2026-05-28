@@ -127,7 +127,7 @@ function ReplayInner({ run, runId }: { run: SavedRun; runId: string }) {
         <div
           style={
             viewMode === "god"
-              ? { minHeight: "calc(100vh - 240px)" }
+              ? { height: "calc(100vh - 240px)" }
               : { aspectRatio: "16 / 9" }
           }
         >
