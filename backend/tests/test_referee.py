@@ -119,6 +119,51 @@ def test_action_rejects_unsupported_verb() -> None:
         raise AssertionError("unsupported verb should fail schema validation")
 
 
+def test_examine_requires_co_location() -> None:
+    """examine must fail if the actor is not in the same room as the target.
+
+    Without this check, agents can examine objects across the map and infer
+    properties (e.g., 'requires_object': X) that build a false belief the
+    target is reachable from their current room.
+    """
+    puzzle = load_fixture_puzzle()
+    referee = Referee(puzzle)
+    # p1 starts in foyer; exit_door is in library — should fail.
+    cross_room = Action(actor="p1", verb="examine", targets=["exit_door"])
+    result = referee.apply(cross_room)
+    assert result.success is False
+    assert "not in the actor's current location" in result.message
+
+    # After moving to the same room, examine succeeds.
+    referee.apply(Action(actor="p1", verb="move", targets=["library"]))
+    same_room = Action(actor="p1", verb="examine", targets=["exit_door"])
+    result = referee.apply(same_room)
+    assert result.success is True
+
+
+def test_held_item_visible_to_co_located_teammate() -> None:
+    """An object held by a teammate in the same room should be visible to other agents in that room,
+    even when it is not in the actor's static visible_object_ids and not in their revealed_properties.
+
+    Without this, a co-located teammate cannot combine/use/give-target an item another agent is holding
+    even though the engine could otherwise resolve the action; the agent sees a confusing
+    'cannot see object X' error instead of the real precondition failure.
+    """
+    puzzle = load_fixture_puzzle()
+    referee = Referee(puzzle)
+    # p2's static visible_object_ids = [portrait, old_chest] — brass_key is NOT in it.
+    referee.world.agent_locations["p2"] = "library"
+    referee.world.agent_locations["p3"] = "library"
+    referee.world.objects["brass_key"].properties["held_by"] = "p3"
+    referee.world.objects["brass_key"].location_id = "library"
+
+    assert referee._object_visible("p2", "brass_key") is True
+
+    # When p2 is not co-located with the holder, the held item is NOT visible.
+    referee.world.agent_locations["p2"] = "foyer"
+    assert referee._object_visible("p2", "brass_key") is False
+
+
 def test_use_unlocks_locked_target_without_strict_requirement() -> None:
     puzzle = load_fixture_puzzle()
     keycard = next(obj for obj in puzzle.objects if obj.id == "brass_key").model_copy(update={"id": "keycard", "name": "Keycard"})

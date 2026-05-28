@@ -16,6 +16,8 @@ const VIEWERS: Viewer[] = [
 
 const BUBBLE_LIFETIME_MS = 3500;
 
+export type VisualViewMode = "quad" | "god";
+
 interface VisualStageProps {
   state: VisualState;
   rawWorld: WorldState | null;
@@ -24,6 +26,7 @@ interface VisualStageProps {
   cueSeq: number;
   designingHint?: string | null;
   instant?: boolean;
+  viewMode?: VisualViewMode;
 }
 
 export function VisualStage({
@@ -34,6 +37,7 @@ export function VisualStage({
   cueSeq,
   designingHint = null,
   instant = false,
+  viewMode = "quad",
 }: VisualStageProps) {
   const filtered = useMemo(() => {
     if (!rawWorld || !rawPuzzle) return null;
@@ -50,64 +54,84 @@ export function VisualStage({
   return (
     <div className="relative h-full w-full">
       {ready && filtered ? (
-        <>
-          <div className="hidden h-full w-full grid-cols-2 grid-rows-2 gap-2 bg-panel p-2 md:grid">
-            {VIEWERS.map((viewer, i) => (
-              <div
-                key={viewerKey(viewer)}
-                className="relative overflow-hidden rounded-md border border-line bg-white"
-              >
-                <div className="absolute inset-x-0 top-0 z-10 flex h-7 items-center justify-between border-b border-line bg-white/95 px-2 text-xs font-semibold text-slate-700">
-                  <span>{viewerLabel(viewer)}</span>
-                </div>
-                <div className="absolute inset-x-0 bottom-0 top-7">
-                  <RoomMap
-                    state={filtered[i]}
-                    viewer={viewer}
-                    cue={cue}
-                    cueSeq={cueSeq}
-                    instant={instant}
-                    bubbles={bubbles}
-                  />
-                </div>
+        viewMode === "god" ? (
+          <div className="relative h-full w-full bg-panel p-2">
+            <div className="relative h-full w-full overflow-hidden rounded-md border border-line bg-white">
+              <div className="absolute inset-x-0 top-0 z-10 flex h-7 items-center justify-between border-b border-line bg-white/95 px-2 text-xs font-semibold text-slate-700">
+                <span>{viewerLabel(VIEWERS[0])}</span>
               </div>
-            ))}
+              <div className="absolute inset-x-0 bottom-0 top-7">
+                <RoomMap
+                  state={filtered[0]}
+                  viewer={VIEWERS[0]}
+                  cue={cue}
+                  cueSeq={cueSeq}
+                  instant={instant}
+                  bubbles={bubbles}
+                />
+              </div>
+            </div>
           </div>
+        ) : (
+          <>
+            <div className="hidden h-full w-full grid-cols-2 grid-rows-2 gap-2 bg-panel p-2 md:grid">
+              {VIEWERS.map((viewer, i) => (
+                <div
+                  key={viewerKey(viewer)}
+                  className="relative overflow-hidden rounded-md border border-line bg-white"
+                >
+                  <div className="absolute inset-x-0 top-0 z-10 flex h-7 items-center justify-between border-b border-line bg-white/95 px-2 text-xs font-semibold text-slate-700">
+                    <span>{viewerLabel(viewer)}</span>
+                  </div>
+                  <div className="absolute inset-x-0 bottom-0 top-7">
+                    <RoomMap
+                      state={filtered[i]}
+                      viewer={viewer}
+                      cue={cue}
+                      cueSeq={cueSeq}
+                      instant={instant}
+                      bubbles={bubbles}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
 
-          <div className="flex h-full w-full flex-col bg-panel md:hidden">
-            <div className="flex border-b border-line bg-white">
-              {VIEWERS.map((viewer) => {
-                const key = viewerKey(viewer);
-                const active = key === activeTab;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setActiveTab(key)}
-                    className={`flex-1 border-b-2 py-2 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-ink text-ink"
-                        : "border-transparent text-slate-500 hover:text-ink"
-                    }`}
-                    aria-pressed={active}
-                  >
-                    {viewerLabel(viewer)}
-                  </button>
-                );
-              })}
+            <div className="flex h-full w-full flex-col bg-panel md:hidden">
+              <div className="flex border-b border-line bg-white">
+                {VIEWERS.map((viewer) => {
+                  const key = viewerKey(viewer);
+                  const active = key === activeTab;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveTab(key)}
+                      className={`flex-1 border-b-2 py-2 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-ink text-ink"
+                          : "border-transparent text-slate-500 hover:text-ink"
+                      }`}
+                      aria-pressed={active}
+                    >
+                      {viewerLabel(viewer)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="relative flex-1 overflow-hidden bg-white">
+                <RoomMap
+                  state={filtered[safeIndex]}
+                  viewer={VIEWERS[safeIndex]}
+                  cue={cue}
+                  cueSeq={cueSeq}
+                  instant={instant}
+                  bubbles={bubbles}
+                />
+              </div>
             </div>
-            <div className="relative flex-1 overflow-hidden bg-white">
-              <RoomMap
-                state={filtered[safeIndex]}
-                viewer={VIEWERS[safeIndex]}
-                cue={cue}
-                cueSeq={cueSeq}
-                instant={instant}
-                bubbles={bubbles}
-              />
-            </div>
-          </div>
-        </>
+          </>
+        )
       ) : (
         <div className="h-full w-full bg-panel" />
       )}

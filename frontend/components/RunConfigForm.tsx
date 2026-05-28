@@ -7,7 +7,7 @@ import { postRun } from "@/lib/sse";
 
 export function RunConfigForm() {
   const router = useRouter();
-  const [turnCap, setTurnCap] = useState(28);
+  const [turnCap, setTurnCap] = useState(60);
   const [themeHint, setThemeHint] = useState("");
   const [model, setModel] = useState("");
   const [error, setError] = useState<string | null>(null);

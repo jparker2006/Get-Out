@@ -141,7 +141,7 @@ class WorldState(StrictModel):
 
 class RunConfig(StrictModel):
     num_players: int = 3
-    turn_cap: int = 28
+    turn_cap: int = 60
     complexity: Literal["small"] = "small"
     model: str | None = None
     theme_hint: str | None = None
@@ -204,6 +204,21 @@ class PlayerDecision(StrictModel):
     text: str | None = None
     recipient: str | None = None
     action: Action | None = None
+
+    @model_validator(mode="after")
+    def validate_required_fields_for_type(self) -> "PlayerDecision":
+        if self.type == "examine" and not (self.target and self.target.strip()):
+            raise ValueError("type='examine' requires a non-empty target object id")
+        if self.type == "send_public" and not (self.text and self.text.strip()):
+            raise ValueError("type='send_public' requires non-empty text")
+        if self.type == "send_dm":
+            if not (self.recipient and self.recipient.strip()):
+                raise ValueError("type='send_dm' requires a non-empty recipient")
+            if not (self.text and self.text.strip()):
+                raise ValueError("type='send_dm' requires non-empty text")
+        if self.type == "act" and self.action is None:
+            raise ValueError("type='act' requires a non-null action")
+        return self
 
 
 class AnalystOutput(StrictModel):

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Home, Radio } from "lucide-react";
+import { Home, LayoutGrid, Maximize2, Radio } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ChatTicker } from "@/components/visual/ChatTicker";
 import { PlaybackBar } from "@/components/visual/PlaybackBar";
@@ -10,6 +10,7 @@ import { TraceDrawer } from "@/components/visual/TraceDrawer";
 import { VisualStage } from "@/components/visual/VisualStage";
 import { fetchRun } from "@/lib/sse";
 import { useReplayVisualState } from "@/lib/visual/useReplayVisualState";
+import { useViewMode } from "@/lib/visual/useViewMode";
 import type { Event as RunEvent, PuzzleSpec, SavedRun, WorldState } from "@/lib/types";
 
 export default function ReplayPage() {
@@ -62,6 +63,7 @@ function ReplayInner({ run, runId }: { run: SavedRun; runId: string }) {
   const slicedEvents = useMemo(() => events.slice(0, replay.cursor), [events, replay.cursor]);
   const world = useMemo(() => latestWorld(slicedEvents), [slicedEvents]);
   const puzzle = useMemo(() => latestPuzzle(events) ?? run.puzzle ?? null, [events, run.puzzle]);
+  const [viewMode, setViewMode] = useViewMode("quad");
 
   return (
     <main className="grid min-h-screen gap-4 px-4 py-4">
@@ -97,11 +99,38 @@ function ReplayInner({ run, runId }: { run: SavedRun; runId: string }) {
       <section className="panel overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-2">
           <h2 className="text-sm font-semibold">Replay</h2>
-          <span className="text-xs text-slate-500">
-            turn {replay.state.turn} · {replay.cursor}/{replay.total} events
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500">
+              turn {replay.state.turn} · {replay.cursor}/{replay.total} events
+            </span>
+            <button
+              type="button"
+              onClick={() => setViewMode(viewMode === "god" ? "quad" : "god")}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-xs font-medium hover:bg-panel"
+              title={viewMode === "god" ? "Switch to 4-panel view" : "Show only the god view, larger"}
+              aria-pressed={viewMode === "god"}
+            >
+              {viewMode === "god" ? (
+                <>
+                  <LayoutGrid size={13} aria-hidden />
+                  All views
+                </>
+              ) : (
+                <>
+                  <Maximize2 size={13} aria-hidden />
+                  God only
+                </>
+              )}
+            </button>
+          </div>
         </div>
-        <div style={{ aspectRatio: "16 / 9" }}>
+        <div
+          style={
+            viewMode === "god"
+              ? { minHeight: "calc(100vh - 240px)" }
+              : { aspectRatio: "16 / 9" }
+          }
+        >
           <VisualStage
             state={replay.state}
             rawWorld={world}
@@ -109,6 +138,7 @@ function ReplayInner({ run, runId }: { run: SavedRun; runId: string }) {
             cue={replay.cue}
             cueSeq={replay.cueSeq}
             instant={replay.instant}
+            viewMode={viewMode}
           />
         </div>
       </section>

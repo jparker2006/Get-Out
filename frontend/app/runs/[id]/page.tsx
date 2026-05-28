@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Clipboard, ClipboardCheck, FileText, Home } from "lucide-react";
+import { Clipboard, ClipboardCheck, FileText, Home, LayoutGrid, Maximize2 } from "lucide-react";
 import { useState } from "react";
 import { AnalystReport } from "@/components/AnalystReport";
 import { DesignerProgress } from "@/components/DesignerProgress";
@@ -12,6 +12,7 @@ import { VisualStage } from "@/components/visual/VisualStage";
 import { fetchRun } from "@/lib/sse";
 import { formatRunForCopy } from "@/lib/exportRun";
 import { useLiveVisualState } from "@/lib/visual/useLiveVisualState";
+import { useViewMode } from "@/lib/visual/useViewMode";
 import type { Event as RunEvent, PuzzleSpec, WorldState } from "@/lib/types";
 
 export default function RunPage() {
@@ -20,6 +21,7 @@ export default function RunPage() {
   const { state: visualState, status, cue, cueSeq, events } = useLiveVisualState(runId);
   const [showReport, setShowReport] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copying" | "copied" | "error">("idle");
+  const [viewMode, setViewMode] = useViewMode("quad");
   const reportReady = events.some((event) => event.type === "analyst_report");
   const world = latestWorld(events);
   const puzzle = latestPuzzle(events);
@@ -95,9 +97,36 @@ export default function RunPage() {
                 {status}
               </span>
             </div>
-            <span className="text-xs text-slate-500">turn {visualState.turn} · {cueSeq} events</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-500">turn {visualState.turn} · {cueSeq} events</span>
+              <button
+                type="button"
+                onClick={() => setViewMode(viewMode === "god" ? "quad" : "god")}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line px-2 text-xs font-medium hover:bg-panel"
+                title={viewMode === "god" ? "Switch to 4-panel view" : "Show only the god view, larger"}
+                aria-pressed={viewMode === "god"}
+              >
+                {viewMode === "god" ? (
+                  <>
+                    <LayoutGrid size={13} aria-hidden />
+                    All views
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 size={13} aria-hidden />
+                    God only
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <div style={{ aspectRatio: "16 / 9" }}>
+          <div
+            style={
+              viewMode === "god"
+                ? { minHeight: "calc(100vh - 220px)" }
+                : { aspectRatio: "16 / 9" }
+            }
+          >
             <VisualStage
               state={visualState}
               rawWorld={world}
@@ -105,6 +134,7 @@ export default function RunPage() {
               cue={cue}
               cueSeq={cueSeq}
               designingHint={designingHint}
+              viewMode={viewMode}
             />
           </div>
         </section>
