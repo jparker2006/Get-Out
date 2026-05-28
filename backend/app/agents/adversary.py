@@ -10,6 +10,7 @@ class Adversary:
     def validate(self, puzzle: PuzzleSpec) -> ValidationReport:
         diagnostics: list[str] = []
         static_issues = self._check_combine_products(puzzle)
+        static_issues.extend(self._check_hidden_leaks(puzzle))
         diagnostics.extend(static_issues)
 
         full_referee = Referee(puzzle)
@@ -55,6 +56,19 @@ class Adversary:
             diagnostics=diagnostics,
             solo_solvers=solo_solvers,
         )
+
+    @staticmethod
+    def _check_hidden_leaks(puzzle: PuzzleSpec) -> list[str]:
+        issues: list[str] = []
+        hidden_ids = {obj.id for obj in puzzle.objects if obj.properties.get("hidden") is True}
+        for view in puzzle.agents:
+            leaked = sorted(set(view.visible_object_ids) & hidden_ids)
+            for object_id in leaked:
+                issues.append(
+                    f"hidden object '{object_id}' must not appear in {view.agent_id}'s visible_object_ids "
+                    f"— it leaks the object before any reveal mechanism (combine/unlock/use) fires"
+                )
+        return issues
 
     @staticmethod
     def _check_combine_products(puzzle: PuzzleSpec) -> list[str]:

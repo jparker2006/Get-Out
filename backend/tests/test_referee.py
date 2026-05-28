@@ -141,6 +141,64 @@ def test_examine_requires_co_location() -> None:
     assert result.success is True
 
 
+def test_unlock_cannot_bypass_requires_object_use_target() -> None:
+    """unlock must NOT satisfy a target whose locking mechanism is requires_object.
+
+    Regression for the Cold Silence bypass: blast_door had requires_object=keycard,
+    intended for a use-action finale by p3. p2 (with unlock permission) instead did
+    `unlock [blast_door, keycard]` and won — the engine accepted unlock because
+    _handle_unlock ignored requires_object entirely. This collapsed the designed
+    p2→p3 hand-off and let p2 solo-finish the puzzle.
+    """
+    puzzle = load_fixture_puzzle()
+    # Take an exit_door-like target (requires_object: exit_pass) and try to unlock it.
+    referee = Referee(puzzle)
+    referee.world.agent_locations["p3"] = "library"
+    referee.world.objects["exit_pass"].properties["hidden"] = False
+    referee.world.objects["exit_pass"].location_id = "library"
+    referee.world.revealed_properties["p3"].add("exit_pass")
+
+    bypass = Action(actor="p3", verb="unlock", targets=["exit_door", "exit_pass"])
+    result = referee.apply(bypass)
+
+    assert result.success is False
+    assert "requires_object" in result.message
+    assert referee.world.objects["exit_door"].properties["locked"] is True
+
+
+def test_use_opens_cannot_bypass_requires_object() -> None:
+    """A tool's `opens: <target>` property must NOT satisfy a `use` when the target
+    has a strict `requires_object` that names a different tool.
+
+    Regression for the Bunker Breakout shortcut: security_terminal had
+    opens=exit_door and exit_door had requires_object=keycard. Under the old OR
+    logic, `use security_terminal exit_door` would flip locked=False even though
+    the keycard had never been assembled, bypassing the entire cooperative chain.
+    """
+    puzzle = load_fixture_puzzle()
+    # Set up: brass_key claims it opens exit_door, but exit_door requires exit_pass.
+    # The intent is that exit_pass is the only valid tool.
+    wrong_tool = next(obj for obj in puzzle.objects if obj.id == "brass_key").model_copy(
+        update={"properties": {"portable": True, "opens": "exit_door"}}
+    )
+    door = next(obj for obj in puzzle.objects if obj.id == "exit_door")  # keeps requires_object: exit_pass
+    puzzle = puzzle.model_copy(
+        update={
+            "objects": [wrong_tool if obj.id == "brass_key" else obj for obj in puzzle.objects],
+            "solution_path": [Action(actor="p3", verb="use", targets=["brass_key", "exit_door"])],
+        }
+    )
+    referee = Referee(puzzle)
+    referee.world.agent_locations["p3"] = "library"
+    referee.world.objects["brass_key"].location_id = "library"
+    referee.world.revealed_properties["p3"].add("brass_key")
+
+    result = referee.apply(puzzle.solution_path[0])
+
+    assert result.success is False
+    assert referee.world.objects[door.id].properties["locked"] is True
+
+
 def test_held_item_visible_to_co_located_teammate() -> None:
     """An object held by a teammate in the same room should be visible to other agents in that room,
     even when it is not in the actor's static visible_object_ids and not in their revealed_properties.
